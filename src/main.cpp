@@ -1,7 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
-#include <Geode/utils/async.hpp>
 #include <Geode/utils/file.hpp>
 
 using namespace geode::prelude;
@@ -11,7 +10,6 @@ namespace mgo {
         return Mod::get()->getSavedValue<std::string>("cancion");
     }
 
-    // Reproduce la cancion elegida en bucle en el canal de musica
     void play(std::string const& path) {
         Mod::get()->setSavedValue<std::string>("cancion", path);
         auto engine = FMODAudioEngine::sharedEngine();
@@ -25,10 +23,11 @@ namespace mgo {
     }
 }
 
-class MGOPopup : public Popup {
+class MGOPopup : public geode::Popup<> {
 protected:
-    bool init() {
-        if (!Popup::init(360.f, 270.f)) return false;
+    EventListener<file::FilePickTask> m_pickListener;
+
+    bool setup() override {
         this->setTitle("MGO - Musica (beta)");
 
         auto scroll = ScrollLayer::create(CCSize{ 320.f, 170.f });
@@ -37,7 +36,6 @@ protected:
 
         std::vector<std::pair<std::string, std::string>> songs;
 
-        // Canciones descargadas (Newgrounds / biblioteca de musica)
         auto manager = MusicDownloadManager::sharedState();
         if (auto downloaded = manager->getDownloadedSongs()) {
             for (auto song : CCArrayExt<SongInfoObject*>(downloaded)) {
@@ -47,7 +45,6 @@ protected:
             }
         }
 
-        // Canciones oficiales del juego
         for (int i = 0; i < 22; ++i) {
             songs.emplace_back(
                 std::string(LevelTools::getAudioTitle(i)),
@@ -56,7 +53,7 @@ protected:
         }
 
         constexpr float rowHeight = 30.f;
-        float height = std::max(170.f, rowHeight * songs.size());
+        float height = std::max(170.f, rowHeight * static_cast<float>(songs.size()));
         scroll->m_contentLayer->setContentSize({ 320.f, height });
 
         auto menu = CCMenu::create();
@@ -102,7 +99,6 @@ protected:
         return true;
     }
 
-    // Elegir un archivo de audio del dispositivo
     void pickFile() {
         auto options = file::FilePickOptions {
             .filters = { file::FilePickOptions::Filter {
@@ -110,26 +106,28 @@ protected:
                 .files = { "*.mp3", "*.ogg", "*.wav" },
             }}
         };
-        async::spawn(
-            file::pick(file::PickMode::OpenFile, std::move(options)),
-            [self = Ref<MGOPopup>(this)](file::PickResult result) {
-                if (result.isErr()) {
+
+        m_pickListener.bind([this](file::FilePickTask::Event* event) {
+            if (auto result = event->getValue()) {
+                if (result->isErr()) {
                     FLAlertLayer::create("MGO", "No se pudo abrir el selector de archivos.", "OK")->show();
                     return;
                 }
-                auto picked = std::move(result).unwrap();
-                if (!picked) return;
-
-                mgo::play(picked->string());
-                if (self->getParent()) self->onClose(nullptr);
+                auto picked = result->unwrap();
+                if (!picked.empty()) {
+                    mgo::play(picked.string());
+                    this->onClose(nullptr);
+                }
             }
-        );
+        });
+
+        m_pickListener.setFilter(file::pick(file::PickMode::OpenFile, options));
     }
 
 public:
     static MGOPopup* create() {
         auto ret = new MGOPopup();
-        if (ret->init()) {
+        if (ret->initAnchored(360.f, 270.f)) {
             ret->autorelease();
             return ret;
         }
@@ -175,7 +173,6 @@ class $modify(MGOEditorUI, EditorUI) {
         auto menu = m_fields->menu;
         if (!menu || !m_editorLayer) return;
 
-        // No hacer nada mientras se entra o se sale del editor
         auto scene = CCDirector::sharedDirector()->getRunningScene();
         if (typeinfo_cast<CCTransitionScene*>(scene)) return;
 
@@ -185,15 +182,11 @@ class $modify(MGOEditorUI, EditorUI) {
 
         bool silent = !engine->isMusicPlaying(0);
 
-        // Si hay silencio y ya elegiste cancion, vuelve a sonar.
-        // En una prueba en pausa no se toca, para no pisar la musica del nivel.
         if (silent && !path.empty() && mode != PlaybackMode::Paused) {
             engine->playMusic(path, true, 0.f, 0);
         }
 
         bool ours = !path.empty() && engine->isMusicPlaying(path, 0);
-
-        // El boton se ve en silencio o cuando suena tu cancion (para cambiarla o pararla)
         menu->setVisible(mode == PlaybackMode::Not && (silent || ours));
     }
 };
