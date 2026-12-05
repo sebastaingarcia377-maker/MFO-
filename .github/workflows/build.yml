@@ -7,12 +7,12 @@ on:
 
 jobs:
   build:
-    name: Build (${{ matrix.platform }})
+    name: Build (${{ matrix.target }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        platform: [win, android32, android64]
+        target: [win, android32, android64]
 
     steps:
       - uses: actions/checkout@v4
@@ -20,5 +20,6 @@ jobs:
       - name: Build Geode mod
         uses: geode-sdk/build-geode-mod@main
         with:
-          target: ${{ matrix.platform }}
+          target: ${{ matrix.target }}
+          platform: ${{ matrix.target }}
           
