@@ -21,9 +21,6 @@ jobs:
         run: |
           set -e
           RELEASE_JSON=$(curl -sL https://api.github.com/repos/geode-sdk/cli/releases/latest)
-          echo "Available assets:"
-          echo "$RELEASE_JSON" | jq -r '.assets[].browser_download_url'
-
           ASSET_URL=$(echo "$RELEASE_JSON" | jq -r '
             [.assets[].browser_download_url]
             | map(select(test("linux|ubuntu"; "i") and (test("arm"; "i") | not)))
@@ -54,7 +51,7 @@ jobs:
           fi
 
           geode --version
-          geode sdk install --version 6.0.0
+          geode sdk install
           geode sdk install-binaries --platform ${{ matrix.platform }}
           geode build --platform ${{ matrix.platform }}
 
