@@ -1,133 +1,33 @@
 #include <Geode/Geode.hpp>
-#include <Geode/modify/EditorUI.hpp>
-#include <Geode/ui/ScrollLayer.hpp>
-#include <Geode/utils/file.hpp>
+#include <Geode/modify/MenuLayer.hpp>
+#include <Geode/ui/Popup.hpp>
 
 using namespace geode::prelude;
 
-namespace mgo {
-    std::string selected() {
-        return Mod::get()->getSavedValue<std::string>("cancion");
-    }
-
-    void play(std::string const& path) {
-        Mod::get()->setSavedValue<std::string>("cancion", path);
-        auto engine = FMODAudioEngine::sharedEngine();
-        engine->stopAllMusic(true);
-        engine->playMusic(path, true, 0.f, 0);
-    }
-
-    void stop() {
-        Mod::get()->setSavedValue<std::string>("cancion", "");
-        FMODAudioEngine::sharedEngine()->stopAllMusic(true);
-    }
-}
-
-class MGOPopup : public geode::Popup<> {
+class MFOPopup : public Popup {
 protected:
-    EventListener<file::FilePickTask> m_pickListener;
-
     bool setup() override {
-        this->setTitle("MGO - Musica (beta)");
+        this->setTitle("MFO");
 
-        auto scroll = ScrollLayer::create(CCSize{ 320.f, 170.f });
-        scroll->setPosition({ 20.f, 55.f });
-        m_mainLayer->addChild(scroll);
+        auto winSize = m_mainLayer->getContentSize();
 
-        std::vector<std::pair<std::string, std::string>> songs;
+        auto label = CCLabelBMFont::create("MFO listo!", "bigFont.fnt");
+        label->setScale(0.75f);
+        label->setPosition({ winSize.width / 2.f, winSize.height / 2.f + 10.f });
+        m_mainLayer->addChild(label);
 
-        auto manager = MusicDownloadManager::sharedState();
-        if (auto downloaded = manager->getDownloadedSongs()) {
-            for (auto song : CCArrayExt<SongInfoObject*>(downloaded)) {
-                std::string path = manager->pathForSong(song->m_songID);
-                std::string name = std::string(song->m_songName) + " - " + std::string(song->m_artistName);
-                songs.emplace_back(name, path);
-            }
-        }
-
-        for (int i = 0; i < 22; ++i) {
-            songs.emplace_back(
-                std::string(LevelTools::getAudioTitle(i)),
-                std::string(LevelTools::getAudioFileName(i))
-            );
-        }
-
-        constexpr float rowHeight = 30.f;
-        float height = std::max(170.f, rowHeight * static_cast<float>(songs.size()));
-        scroll->m_contentLayer->setContentSize({ 320.f, height });
-
-        auto menu = CCMenu::create();
-        menu->setPosition({ 0.f, 0.f });
-        menu->setContentSize({ 320.f, height });
-        scroll->m_contentLayer->addChild(menu);
-
-        float y = height - rowHeight / 2.f;
-        for (auto const& [name, path] : songs) {
-            auto label = CCLabelBMFont::create(name.c_str(), "bigFont.fnt");
-            label->limitLabelWidth(300.f, .45f, .1f);
-            auto item = CCMenuItemExt::createSpriteExtra(label, [this, path](CCMenuItemSpriteExtra*) {
-                mgo::play(path);
-                this->onClose(nullptr);
-            });
-            item->setPosition({ 160.f, y });
-            menu->addChild(item);
-            y -= rowHeight;
-        }
-        scroll->scrollToTop();
-
-        auto fileButton = CCMenuItemExt::createSpriteExtra(
-            ButtonSprite::create("Mi archivo"),
-            [this](CCMenuItemSpriteExtra*) { this->pickFile(); }
-        );
-        fileButton->setScale(.7f);
-        fileButton->m_baseScale = .7f;
-        fileButton->setPosition({ 110.f, 28.f });
-        m_buttonMenu->addChild(fileButton);
-
-        auto stopButton = CCMenuItemExt::createSpriteExtra(
-            ButtonSprite::create("Parar"),
-            [this](CCMenuItemSpriteExtra*) {
-                mgo::stop();
-                this->onClose(nullptr);
-            }
-        );
-        stopButton->setScale(.7f);
-        stopButton->m_baseScale = .7f;
-        stopButton->setPosition({ 260.f, 28.f });
-        m_buttonMenu->addChild(stopButton);
+        auto subLabel = CCLabelBMFont::create("Build funcionando correctamente", "goldFont.fnt");
+        subLabel->setScale(0.45f);
+        subLabel->setPosition({ winSize.width / 2.f, winSize.height / 2.f - 20.f });
+        m_mainLayer->addChild(subLabel);
 
         return true;
     }
 
-    void pickFile() {
-        auto options = file::FilePickOptions {
-            .filters = { file::FilePickOptions::Filter {
-                .description = "Audio",
-                .files = { "*.mp3", "*.ogg", "*.wav" },
-            }}
-        };
-
-        m_pickListener.bind([this](file::FilePickTask::Event* event) {
-            if (auto result = event->getValue()) {
-                if (result->isErr()) {
-                    FLAlertLayer::create("MGO", "No se pudo abrir el selector de archivos.", "OK")->show();
-                    return;
-                }
-                auto picked = result->unwrap();
-                if (!picked.empty()) {
-                    mgo::play(picked.string());
-                    this->onClose(nullptr);
-                }
-            }
-        });
-
-        m_pickListener.setFilter(file::pick(file::PickMode::OpenFile, options));
-    }
-
 public:
-    static MGOPopup* create() {
-        auto ret = new MGOPopup();
-        if (ret->initAnchored(360.f, 270.f)) {
+    static MFOPopup* create() {
+        auto ret = new MFOPopup();
+        if (ret->init(260.f, 150.f)) {
             ret->autorelease();
             return ret;
         }
@@ -136,57 +36,36 @@ public:
     }
 };
 
-class $modify(MGOEditorUI, EditorUI) {
-    struct Fields {
-        CCMenu* menu = nullptr;
-    };
+class $modify(MFOMenuLayer, MenuLayer) {
+    bool init() {
+        if (!MenuLayer::init()) {
+            return false;
+        }
 
-    bool init(LevelEditorLayer* editorLayer) {
-        if (!EditorUI::init(editorLayer)) return false;
-
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
-
-        auto menu = CCMenu::create();
-        menu->setPosition({ 0.f, 0.f });
-        menu->setID("mgo-menu"_spr);
-        menu->setVisible(false);
-
-        auto button = CCMenuItemExt::createSpriteExtra(
-            ButtonSprite::create("MGO"),
-            [](CCMenuItemSpriteExtra*) {
-                if (auto popup = MGOPopup::create()) popup->show();
-            }
+        auto btnSprite = ButtonSprite::create("MFO");
+        auto btn = CCMenuItemSpriteExtra::create(
+            btnSprite,
+            this,
+            menu_selector(MFOMenuLayer::onMFOButton)
         );
-        button->setScale(.6f);
-        button->m_baseScale = .6f;
-        button->setPosition({ winSize.width / 2.f, winSize.height - 50.f });
-        menu->addChild(button);
 
-        this->addChild(menu, 100);
-        m_fields->menu = menu;
+        auto menu = this->getChildByID("bottom-menu");
+        if (!menu) {
+            menu = CCMenu::create();
+            menu->setID("mfo-menu");
+            menu->setPosition({ 240.f, 30.f });
+            this->addChild(menu);
+        }
 
-        this->schedule(schedule_selector(MGOEditorUI::mgoTick), .25f);
+        menu->addChild(btn);
+        menu->updateLayout();
+
         return true;
     }
 
-    void mgoTick(float) {
-        auto menu = m_fields->menu;
-        if (!menu || !m_editorLayer) return;
-
-        auto scene = CCDirector::sharedDirector()->getRunningScene();
-        if (typeinfo_cast<CCTransitionScene*>(scene)) return;
-
-        auto mode = m_editorLayer->m_playbackMode;
-        auto engine = FMODAudioEngine::sharedEngine();
-        auto path = mgo::selected();
-
-        bool silent = !engine->isMusicPlaying(0);
-
-        if (silent && !path.empty() && mode != PlaybackMode::Paused) {
-            engine->playMusic(path, true, 0.f, 0);
+    void onMFOButton(CCObject*) {
+        if (auto popup = MFOPopup::create()) {
+            popup->show();
         }
-
-        bool ours = !path.empty() && engine->isMusicPlaying(path, 0);
-        menu->setVisible(mode == PlaybackMode::Not && (silent || ours));
     }
 };
