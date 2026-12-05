@@ -20,29 +20,39 @@ jobs:
       - name: Install Geode CLI & build
         run: |
           set -e
-          ASSET_URL=$(curl -sL https://api.github.com/repos/geode-sdk/cli/releases/latest \
-            | grep "browser_download_url" \
-            | grep -i "linux" \
-            | grep -i "x86_64" \
-            | head -n 1 \
-            | cut -d '"' -f 4)
+          RELEASE_JSON=$(curl -sL https://api.github.com/repos/geode-sdk/cli/releases/latest)
+          echo "Available assets:"
+          echo "$RELEASE_JSON" | jq -r '.assets[].browser_download_url'
+
+          ASSET_URL=$(echo "$RELEASE_JSON" | jq -r '
+            [.assets[].browser_download_url]
+            | map(select(test("linux|ubuntu"; "i") and (test("arm"; "i") | not)))
+            | first // empty
+          ')
+
+          if [ -z "$ASSET_URL" ]; then
+            echo "No matching Linux x86_64 asset found."
+            exit 1
+          fi
+
           echo "Downloading: $ASSET_URL"
           curl -sL "$ASSET_URL" -o geode-release
           if file geode-release | grep -q "Zip archive"; then
             unzip -q geode-release -d geode-extracted
-            BIN=$(find geode-extracted -type f -name "geode" | head -n 1)
+            BIN=$(find geode-extracted -type f -name "geode*" ! -name "*.zip" | head -n 1)
             chmod +x "$BIN"
             sudo mv "$BIN" /usr/local/bin/geode
           elif file geode-release | grep -q "gzip compressed"; then
             mkdir -p geode-extracted
             tar -xzf geode-release -C geode-extracted
-            BIN=$(find geode-extracted -type f -name "geode" | head -n 1)
+            BIN=$(find geode-extracted -type f -name "geode*" ! -name "*.tar.gz" ! -name "*.tgz" | head -n 1)
             chmod +x "$BIN"
             sudo mv "$BIN" /usr/local/bin/geode
           else
             chmod +x geode-release
             sudo mv geode-release /usr/local/bin/geode
           fi
+
           geode --version
           geode sdk install --version 6.0.0
           geode sdk install-binaries --platform ${{ matrix.platform }}
