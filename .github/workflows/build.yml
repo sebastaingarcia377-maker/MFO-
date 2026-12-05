@@ -7,19 +7,31 @@ on:
 
 jobs:
   build:
-    name: Build (${{ matrix.target }})
+    name: Build (${{ matrix.platform }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        target: [win, android32, android64]
+        platform: [win, android32, android64]
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build Geode mod
-        uses: geode-sdk/build-geode-mod@main
+      - name: Install Geode CLI & build
+        run: |
+          if ! command -v geode >/dev/null 2>&1; then
+            curl -sL https://geode-sdk.org/install.sh | bash
+            export PATH="$HOME/.local/bin:$PATH"
+          fi
+          geode --version
+          geode sdk install --version 6.0.0
+          geode sdk install-binaries --platform ${{ matrix.platform }}
+          geode build --platform ${{ matrix.platform }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        if: success()
         with:
-          target: ${{ matrix.target }}
-          configure-args: --platform ${{ matrix.target }}
+          name: MFO-${{ matrix.platform }}
+          path: "**/*.geode"
           
