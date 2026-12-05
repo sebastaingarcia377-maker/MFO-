@@ -23,6 +23,7 @@ jobs:
           ASSET_URL=$(curl -sL https://api.github.com/repos/geode-sdk/cli/releases/latest \
             | grep "browser_download_url" \
             | grep -i "linux" \
+            | grep -i "x86_64" \
             | head -n 1 \
             | cut -d '"' -f 4)
           echo "Downloading: $ASSET_URL"
