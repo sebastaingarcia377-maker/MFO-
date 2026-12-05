@@ -51,8 +51,9 @@ jobs:
           fi
 
           geode --version
-          geode profiles --help || true
-          yes "" | geode profiles new default || true
+          geode profile --help || true
+          geode config setup --help || true
+          (yes "" || true) | geode config setup || true
           geode sdk install
           geode sdk install-binaries --platform ${{ matrix.platform }}
           geode build --platform ${{ matrix.platform }}
